@@ -1,0 +1,28 @@
+name = "jarvis-ai"
+main = "jarvis-ai.js"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[[ratelimits]]
+name = "JARVIS_AUTH_LIMITER"
+namespace_id = "97001001"
+[ratelimits.simple]
+limit = 5
+period = 60
+mitigation_timeout = 60
+
+[[ratelimits]]
+name = "JARVIS_CHAT_LIMITER"
+namespace_id = "97001002"
+[ratelimits.simple]
+limit = 30
+period = 60
+mitigation_timeout = 60
+
+[[ratelimits]]
+name = "JARVIS_LOG_LIMITER"
+namespace_id = "97001003"
+[ratelimits.simple]
+limit = 60
+period = 60
+mitigation_timeout = 60
