@@ -22,6 +22,10 @@ function providerError(data){const m=data?.error?.message??data?.message;return 
 function logSafe(f){if(!f||typeof f!=="object")return f;const {message,...rest}=f;return rest;}
 function safePath(p){return typeof p==="string"?p.replace(/[^A-Za-z0-9_\-./]/g,"_").slice(0,80):null;}
 function safeToken(v){return typeof v==="string"&&/^[A-Za-z0-9_.-]{1,60}$/.test(v)?v:null;}
+async function hashRateKey(value){
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value||"unknown")));
+ return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+}
 async function readBoundedJson(request,maxBytes){
  const lengthHeader=request.headers.get("content-length");
  if(lengthHeader!==null){const length=Number(lengthHeader);if(!Number.isSafeInteger(length)||length<0)return{ok:false,tooLarge:false};if(length>maxBytes)return{ok:false,tooLarge:true};}
@@ -80,12 +84,15 @@ async function handle(request,env,rid,started,done){
   if(request.method==="OPTIONS")return done(new Response(null,{status:204,headers:CORS}),204,null,null);
   if(request.method==="GET"&&url.pathname==="/health")return done(reply({ok:true,service:"jarvis-ai",version:VERSION,providersConfigured:{gemini:!!(env.GEMINI_API_KEY||env.GEMMINI_API_KEY),groq:!!env.GROQ_API_KEY},requestId:rid}),200,null,null);
   if(request.method==="GET"&&url.pathname==="/diag")return done(reply({ok:true,service:"jarvis-ai",version:VERSION,checks:{clientTokenConfigured:!!env.CLIENT_TOKEN,geminiKeyConfigured:!!(env.GEMINI_API_KEY||env.GEMMINI_API_KEY),groqKeyConfigured:!!env.GROQ_API_KEY,requestLogging:true,questionLogging:false,paidFallback:false},note:"Configuration presence only; credentials and quotas are not tested.",requestId:rid}),200,null,null);
-  if(request.method==="POST"&&url.pathname==="/auth/session"){const h=request.headers.get("Authorization")||"";if(!env.SESSION_SECRET||!(await constantTimeEqual(h,"Bearer "+env.CLIENT_TOKEN)))return done(reply({error:"Unauthorized"},401),401,"UNAUTHORIZED",null);const n=Math.floor(Date.now()/1000);return done(reply({sessionToken:await jarvisSign({exp:n+2592000},env.SESSION_SECRET)}),200,null,null);}
+  if(request.method==="POST"&&url.pathname==="/auth/session"){if(!env.JARVIS_AUTH_LIMITER)return done(reply({error:"Rate limiting is not configured",code:"RATE_LIMITER_MISSING",requestId:rid},503),503,"RATE_LIMITER_MISSING",null);const authLimit=await env.JARVIS_AUTH_LIMITER.limit({key:await hashRateKey(request.headers.get("CF-Connecting-IP")||"unknown")});if(!authLimit.success)return done(reply({error:"Too many authentication attempts",code:"RATE_LIMITED",requestId:rid},429),429,"RATE_LIMITED",null);const h=request.headers.get("Authorization")||"";if(!env.SESSION_SECRET||!(await constantTimeEqual(h,"Bearer "+env.CLIENT_TOKEN)))return done(reply({error:"Unauthorized"},401),401,"UNAUTHORIZED",null);const n=Math.floor(Date.now()/1000);return done(reply({sessionToken:await jarvisSign({exp:n+2592000},env.SESSION_SECRET)}),200,null,null);}
   if(request.method==="POST"&&url.pathname==="/auth/verify"){const h=request.headers.get("Authorization")||"";return done(reply({authenticated:!!env.SESSION_SECRET&&await jarvisVerify(h.slice(8),env.SESSION_SECRET)}),200,null,null);}
   if(request.method!=="POST")return done(reply({error:"Method not allowed",code:"METHOD_NOT_ALLOWED",requestId:rid},405),405,"METHOD_NOT_ALLOWED",null);
   if(!env.CLIENT_TOKEN)return done(reply({error:"Server authentication is not configured",code:"CLIENT_TOKEN_MISSING",requestId:rid},500),500,"CLIENT_TOKEN_MISSING",null);
   const h=request.headers.get("Authorization")||"";const ok=h.startsWith("Session ")&&env.SESSION_SECRET&&await jarvisVerify(h.slice(8),env.SESSION_SECRET);if(!ok&&!(await constantTimeEqual(h,`Bearer ${env.CLIENT_TOKEN}`))){log("authentication_failed",{rid});return done(reply({error:"Unauthorized",code:"UNAUTHORIZED",requestId:rid},401),401,"UNAUTHORIZED",null);}
   if(url.pathname==="/log"){
+    if(!env.JARVIS_LOG_LIMITER)return done(reply({ok:false,error:"Rate limiting is not configured",requestId:rid},503),503,"RATE_LIMITER_MISSING",null);
+    const logLimit=await env.JARVIS_LOG_LIMITER.limit({key:await hashRateKey(h)});
+    if(!logLimit.success)return done(reply({ok:false,error:"Too many log requests",requestId:rid},429),429,"RATE_LIMITED",null);
     const parsed=await readBoundedJson(request,4096);if(!parsed.ok){const status=parsed.tooLarge?413:400;return done(reply({ok:false,error:parsed.tooLarge?"Request too large":"Invalid JSON",requestId:rid},status),status,parsed.tooLarge?"REQUEST_TOO_LARGE":"INVALID_LOG_JSON",null);}const entry=parsed.value;
     const event=typeof entry?.event==="string"?entry.event.trim():"";
     if(!/^[A-Z][A-Z0-9_]{1,39}$/.test(event))return done(reply({ok:false,error:"Invalid event name",requestId:rid},400),400,"INVALID_LOG_EVENT",null);
@@ -97,6 +104,9 @@ async function handle(request,env,rid,started,done){
     log("shortcut_event",{rid,...details});
     return done(reply({ok:true,logged:true,requestId:rid},202),202,null,null);
   }
+  if(!env.JARVIS_CHAT_LIMITER)return done(reply({error:"Rate limiting is not configured",code:"RATE_LIMITER_MISSING",requestId:rid},503),503,"RATE_LIMITER_MISSING",null);
+  const chatLimit=await env.JARVIS_CHAT_LIMITER.limit({key:await hashRateKey(h.startsWith("Session ")?h.slice(8):env.CLIENT_TOKEN),delta:3});
+  if(!chatLimit.success)return done(reply({error:"Too many chat requests",code:"RATE_LIMITED",requestId:rid},429),429,"RATE_LIMITED",null);
   if(!(request.headers.get("content-type")||"").toLowerCase().includes("application/json"))return done(reply({error:"Content-Type must be application/json",code:"INVALID_CONTENT_TYPE",requestId:rid},415),415,"INVALID_CONTENT_TYPE",null);
   const parsed=await readBoundedJson(request,16384);if(!parsed.ok){const status=parsed.tooLarge?413:400;return done(reply({error:parsed.tooLarge?"Request too large":"Request body must be valid JSON",code:parsed.tooLarge?"REQUEST_TOO_LARGE":"INVALID_JSON",requestId:rid},status),status,parsed.tooLarge?"REQUEST_TOO_LARGE":"INVALID_JSON",null);}const body=parsed.value;
   const question=typeof body?.question==="string"?body.question.trim():"";
