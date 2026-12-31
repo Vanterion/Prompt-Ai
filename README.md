@@ -19,3 +19,16 @@ Before adding code, define the product's purpose, intended users, required workf
 ## Security
 
 Do not add credentials, API tokens, private keys, or production secrets to this repository. Use the secret-management facility provided by the chosen hosting platform.
+
+
+## Cloudflare Worker source
+
+The `workers/` directory contains the source exported from the deployed `jarvis-ai` and `jarvis-v2` Workers so security changes can be reviewed and tested in GitHub. Set all credentials as Cloudflare Worker secrets; never commit their values.
+
+Security changes in this branch:
+- Bound JSON and text request bodies before parsing.
+- Remove wildcard browser CORS from the internal Jarvis API; the proxy calls it server-to-server.
+- Compare the client bearer token using a fixed-length digest comparison.
+- Reduce the signed session and HttpOnly cookie lifetime from one year to 30 days.
+
+Run Worker helper tests from this directory with `npm test`. This branch has not been deployed.
