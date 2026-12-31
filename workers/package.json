@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test security.test.mjs",
+    "deploy:ai": "npx --yes wrangler@^4.36.0 deploy --config wrangler.jarvis-ai.toml",
+    "deploy:v2": "npx --yes wrangler@^4.36.0 deploy --config wrangler.jarvis-v2.toml"
+  }
+}

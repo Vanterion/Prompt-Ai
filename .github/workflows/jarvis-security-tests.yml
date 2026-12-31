@@ -1,0 +1,30 @@
+name: Jarvis Worker security tests
+
+on:
+  pull_request:
+    paths:
+      - "workers/**"
+      - ".github/workflows/jarvis-security-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "workers/**"
+      - ".github/workflows/jarvis-security-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test security helpers
+        working-directory: workers
+        run: npm test
+      - name: Syntax-check Workers
+        working-directory: workers
+        run: |
+          node --check jarvis-ai.js
+          node --check jarvis-v2.js
