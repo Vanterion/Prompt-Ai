@@ -1,0 +1,20 @@
+name = "jarvis-v2"
+main = "jarvis-v2.js"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[[ratelimits]]
+name = "JARVIS_SETUP_LIMITER"
+namespace_id = "97001004"
+[ratelimits.simple]
+limit = 5
+period = 60
+mitigation_timeout = 60
+
+[[ratelimits]]
+name = "JARVIS_PROXY_LIMITER"
+namespace_id = "97001005"
+[ratelimits.simple]
+limit = 12
+period = 60
+mitigation_timeout = 60
