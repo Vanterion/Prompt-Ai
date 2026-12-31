@@ -32,3 +32,12 @@ Security changes in this branch:
 - Reduce the signed session and HttpOnly cookie lifetime from one year to 30 days.
 
 Run Worker helper tests from this directory with `npm test`. This branch has not been deployed.
+
+Rate limiting uses Cloudflare's Workers Rate Limiting API. These counters are approximate and separate per Cloudflare location; they reduce bursts but are not a strict global quota. A strict cross-location limit for upstream AI-provider spend would require a Durable Object-backed counter. The configured limits are:
+
+- Auth/setup: 5 requests per minute per client IP.
+- Chat: 30 weighted units per minute per session (each chat request consumes 3 units).
+- Proxy: 12 requests per minute per session.
+- Logs: 60 requests per minute per authenticated client.
+
+Deploy the API and proxy separately with the scripts in `workers/package.json`. Deploying the API first is recommended. Existing Cloudflare secrets must remain configured in the account; never place secret values in these files.
