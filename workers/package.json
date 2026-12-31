@@ -2,6 +2,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test security.test.mjs"
+    "test": "node --test security.test.mjs",
+    "deploy:ai": "wrangler deploy --config wrangler.jarvis-ai.toml",
+    "deploy:v2": "wrangler deploy --config wrangler.jarvis-v2.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4.36.0"
   }
 }
